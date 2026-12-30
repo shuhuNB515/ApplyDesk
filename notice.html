@@ -1,0 +1,152 @@
+<style>
+#noticeDesk{color-scheme:dark;color:#e9ebf1;background:#15161b;width:min(760px,95vw);max-height:90dvh;overflow:auto;border:1px solid #343842;border-radius:16px;padding:22px}
+#noticeDesk .ndRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#noticeDesk textarea{width:100%;height:96px;margin:10px 0;box-sizing:border-box}
+#noticeDesk select{max-width:240px}#noticeDesk small{display:block;color:#adb6c8}
+#noticeDesk .ndItem{padding:14px 0;border-top:1px solid #353844;overflow-wrap:anywhere}
+#noticeDesk output{display:block;color:#a5c6ff;margin:12px 0}
+</style>
+<script>
+(()=>{
+const pad=n=>String(n).padStart(2,'0');
+function when(text){
+  const date=text.match(/(?:(\d{4})[-年/.])?(\d{1,2})[月./-](\d{1,2})(?:日|号)?(?!\d)|今天|明天|后天/);
+  if(!date)return '';
+  let d=new Date();
+  if(date[2]){
+    d.setFullYear(Number(date[1]||d.getFullYear()),date[2]-1,+date[3]);
+    if(d.getMonth()+1!==+date[2]||d.getDate()!==+date[3])return '';
+  }else d.setDate(d.getDate()+['今天','明天','后天'].indexOf(date[0]));
+  const time=text.slice(date.index+date[0].length).match(/(上午|下午|晚上|中午|凌晨)?\s*(\d{1,2})(?::(\d\d)|[点时](半|\d{1,2})?)/);
+  if(!time)return '';
+  let hour=+time[2],minute=time[4]==='半'?30:Number(time[3]||time[4]||0);
+  if(/下午|晚上|中午/.test(time[1])&&hour<12)hour+=12;
+  if(time[1]==='凌晨'&&hour===12)hour=0;
+  if(hour>23||minute>59)return '';
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(hour)}:${pad(minute)}`;
+}
+window.showNotice=()=>{
+  if(document.getElementById('noticeDesk'))return;
+  const dialog=document.createElement('dialog');
+  dialog.id='noticeDesk';dialog.setAttribute('aria-label','招聘通知助手');
+  dialog.innerHTML=`<div class="ndRow"><strong>招聘通知助手</strong><button style="margin-left:auto">关闭</button></div>
+    <p>仅限主动提供的普通招聘通知，不是手机自动转发。不读取设备短信或原版数据，不收集或转发验证码、登录及其他敏感信息。</p>
+    <small>请先脱敏，每行一条。按本机时间解析，无年份按今年；请核对时间和岗位。每个岗位仅保留一个跟进时间。</small>
+    <textarea autocomplete="off" spellcheck="false" maxlength="262144" aria-label="普通招聘通知" placeholder="例：【星河】开发岗面试，明天下午 2:30"></textarea>
+    <div class="ndRow"><button class="blue">离线解析</button><input aria-label="导入 TXT 或 CSV" type="file" accept=".txt,.csv" style="max-width:100%"><button class="ndExport" disabled>导出日历 ICS</button><button class="ndClear">清空</button></div>
+    <small>选择文件即替换待审列表 · UTF-8 TXT / CSV（内容列优先），最多 256 KiB、100 条。仅导出本次打开后确认的日程；清空不删除岗位跟进时间。</small><output></output><div class="ndList"></div>`;
+  const q=s=>dialog.querySelector(s),input=q('textarea'),list=q('.ndList'),status=q('output');
+  q('button').onclick=()=>dialog.close();
+  dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);dialog.showModal();
+  const confirmed=new Map(),download=q('.ndExport');
+  download.onclick=()=>{
+    const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ApplyDesk//Notice//ZH'];
+    const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z/,'Z');
+    for(const {uid,title,time} of confirmed.values()){
+      const summary=title.replace(/\\/g,'\\\\').replace(/[\r\n]+/g,' ').replace(/[,;]/g,'\\$&');
+      lines.push('BEGIN:VEVENT','UID:'+uid,'DTSTAMP:'+stamp,'DTSTART:'+time.replace(/[-:]/g,'')+'00',
+        'SUMMARY:'+summary,'END:VEVENT');
+    }
+    lines.push('END:VCALENDAR','');
+    const encoder=new TextEncoder();
+    const calendar=lines.map(line=>{
+      let size=0,out='';
+      for(const ch of line){
+        const n=encoder.encode(ch).length;
+        if(size+n>75){out+='\r\n ';size=1}
+        out+=ch;size+=n;
+      }
+      return out;
+    }).join('\r\n');
+    const a=document.createElement('a');a.download='招聘跟进.ics';
+    a.href=URL.createObjectURL(new Blob([calendar],{type:'text/calendar;charset=utf-8'}));
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  };
+  function review(text,kind,index){
+    const row=document.createElement('div');row.className='ndItem';
+    row.innerHTML=`<div class="ndRow"><b></b><select aria-label="岗位"><option value="">请选择岗位</option></select><input type="datetime-local" aria-label="跟进时间" required><button class="blue">确认更新</button><button>忽略</button></div><small></small>`;
+    const select=row.querySelector('select'),due=row.querySelector('input'),hint=row.querySelector('small');
+    row.querySelector('b').textContent=`第 ${index+1} 条 · ${kind}`;
+    const jobs=db.jobs.slice();let best=0,match='';
+    jobs.forEach((job,i)=>{
+      select.add(new Option(job.title,String(i)));
+      const score=job.title.toLowerCase().split(/[\s/·|—-]+/).filter(x=>x.length>=2&&text.toLowerCase().includes(x)).length;
+      if(score>best){best=score;match=String(i)}else if(score===best)match='';
+    });
+    select.value=match;due.value=when(text);
+    const selected=()=>jobs[select.value];
+    select.onchange=()=>{
+      const j=selected();hint.textContent=!j?'请手动选择已保存的岗位':
+        (j.due?'将替换 '+j.due.replace('T',' '):'尚无跟进时间')+(['已结束','已录用'].includes(j.stage)?' · 当前状态不显示提醒':'');
+    };
+    if(due.value&&selected()?.due===due.value)return;
+    select.onchange();
+    row.querySelector('button').onclick=()=>{
+      const j=selected();
+      if(!db.jobs.includes(j)||!due.reportValidity())return;
+      const previous=j.due;
+      if(previous===due.value){row.remove();status.textContent='已跳过重复日程';return}
+      j.due=due.value;
+      try{save()}catch{if(previous===undefined)delete j.due;else j.due=previous;hint.textContent='保存失败，请检查本地存储';return}
+      if(typeof idx!=='undefined'&&db.jobs[idx]===j&&document.getElementById('due'))document.getElementById('due').value=j.due;
+      confirmed.set(j,{uid:confirmed.get(j)?.uid||crypto.getRandomValues(new Uint32Array(4)).join('-')+'@applydesk.local',
+        title:kind+' · '+j.title,time:j.due});
+      download.disabled=false;
+      row.remove();status.textContent='已更新：'+j.title+' · '+j.due.replace('T',' ');
+    };
+    row.querySelector('button:last-child').onclick=()=>row.remove();list.append(row);
+  }
+  // Keep quoted CSV fields together, including embedded newlines.
+  function records(raw,csv){
+    raw=raw.replace(/\r\n?/g,'\n');
+    if(!csv)return raw.split('\n').map(x=>[x]);
+    const rows=[];let row=[],cell='',quoted=false;
+    for(let i=0;i<raw.length;i++){
+      const c=raw[i];
+      if(c==='"'){
+        if(quoted&&raw[i+1]==='"'){cell+='"';i++}else quoted=!quoted;
+      }else if(!quoted&&(c===','||c==='\n')){
+        row.push(cell);cell='';
+        if(c==='\n'){rows.push(row);row=[]}
+      }else cell+=c;
+    }
+    if(quoted)return [];
+    rows.push([...row,cell]);return rows;
+  }
+  let revision=0;
+  function parse(raw,csv=false){
+    revision++;
+    list.replaceChildren();input.value='';
+    const rows=records(raw,csv);
+    const body=csv?(rows[0]||[]).findIndex(x=>/^(短信内容|内容|正文|短信|text|body|message|content)$/i.test(x.trim())):-1;
+    const seen=new Set();
+    rows.forEach((fields,i)=>{
+      if((body>=0&&!i)||list.childElementCount>=100)return;
+      const line=fields.join(' ').normalize('NFKC');
+      if(line.length>2048)return;
+      const compact=line.replace(/[\s\p{P}\p{Cf}]/gu,'');
+      if(/验证|校验|认证|登录|登陆|注册|口令|密码|动态码|安全码|授权|密钥|令牌|邀请码|短信码|账号|账户|支付|转账|银行|交易|扣款|余额|身份证|证件|护照|社保|薪资|工资|保密|隐私|验证码|敏感|otp|pass(word|code)|login|signin|token|code|2fa|pin码|https?|www|取消|未通过|未录用|广告|培训|优惠|退订|sale/i.test(compact)||/[@<>]|\d{5,}|(?<!\d)(?!\d{4}[-年./])\d{4}(?!\d)/.test(line))return;
+      const message=body<0?line:(fields[body]||'').normalize('NFKC');
+      const kind=message.match(/面试|笔试|录用|复试|初试|终面|测评|入职|offer/i);
+      if(kind&&!seen.has(message)){seen.add(message);review(message,kind[0],i)}
+    });
+    status.textContent=`待审核 ${list.childElementCount} 条`;
+  }
+  q('button.blue').onclick=()=>parse(input.value);
+  const file=q('input[type=file]');
+  q('.ndClear').onclick=()=>{confirmed.clear();download.disabled=true;parse('');file.value='';status.textContent='已清空'};
+  file.onchange=async()=>{
+    const f=file.files[0];file.value='';if(!f)return;
+    const ticket=++revision;
+    if(!/\.(txt|csv)$/i.test(f.name)||f.size>262144){status.textContent='仅支持 256 KiB 内的 TXT / CSV';return}
+    try{
+      const raw=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+      if(ticket!==revision||!dialog.open)return;
+      if(raw.includes('\0'))throw Error();
+      parse(raw,/\.csv$/i.test(f.name));
+    }catch{if(ticket===revision)status.textContent='请检查 UTF-8 文件格式'}
+  };
+};
+})();
+</script>

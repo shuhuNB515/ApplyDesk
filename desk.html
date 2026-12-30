@@ -1,0 +1,165 @@
+<style>
+#applyDesk{width:min(1440px,96vw);height:92dvh;max-width:98vw;max-height:96dvh;padding:0;background:#101115;color:#e9ebf1;font-size:13px;overflow:auto}
+#applyDesk[open]{display:flex;flex-direction:column}
+#applyDesk .strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #292c33;padding:10px 16px;background:#15171c}
+#applyDesk :is(button,input,select){padding:5px 10px;margin:0;font-size:13px}
+#applyDesk .results{overflow:auto;flex:1;min-height:180px;padding:12px}
+#applyDesk .board{display:grid;grid-template-columns:repeat(5,minmax(204px,1fr));gap:10px}
+#applyDesk .lane{background:#16181e;padding:10px;border-radius:10px;border-top:2px solid var(--tone)}
+#applyDesk [data-job]{display:flex;gap:12px;align-items:center;border-bottom:1px solid #272a31;padding:9px 12px}
+#applyDesk [data-job]:hover{background:#1d212b}
+#applyDesk .lane [data-job]{flex-wrap:wrap;gap:7px;padding:10px;margin-top:10px;background:#20232b;border-radius:8px}
+#applyDesk .info{flex:1;min-width:100px;overflow-wrap:anywhere}
+#applyDesk .info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#applyDesk .lane .info{flex-basis:75%}
+#applyDesk .status{color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,transparent);padding:2px 8px;border-radius:6px}
+#applyDesk input[type=checkbox]{display:inline;width:15px;height:15px;accent-color:#87adff}
+#applyDesk input[type=search]{width:auto;flex:1;min-width:146px}
+#applyDesk label{display:flex;align-items:center;gap:6px;margin:0}
+#applyDesk button:disabled{opacity:.45;cursor:default}
+#applyDesk [data-job]:has(:checked){background:#1b2942}
+@media(max-width:730px){#applyDesk [data-job]{flex-wrap:wrap}#applyDesk .info{flex-basis:80%}}
+#applyDesk .review:not(:empty){max-height:30vh;overflow:auto;padding:12px 16px;background:#192336}
+#applyDesk .review label{color:#e3ebff;overflow-wrap:anywhere;padding:5px 0}
+#applyDesk .review input{flex:none}
+</style>
+<script>
+(()=>{
+ const stages=['待投递','已投递','面试中','已录用','已结束'];
+ const tones=['#afbad0','#84b4ff','#efbb79','#70d7b2','#93949d'];
+ const stage=j=>stages.includes(j.stage)?j.stage:stages[0];
+ const dialog=document.createElement('dialog');
+ dialog.id='applyDesk';dialog.setAttribute('aria-label','投递管理');
+ document.body.append(dialog);
+ window.showDesk=()=>{
+  if(dialog.open)return;
+  const options=stages.map(s=>`<option>${s}</option>`).join('');
+  dialog.innerHTML=`<div class="strip"><b>投递管理</b>
+    <button id="dlList">投递清单</button><button id="dlBoard">求职看板</button>
+    <button class="end" id="dlClose">关闭</button></div>
+    <div class="strip"><input type="search" placeholder="搜索公司、岗位、描述或备注" aria-label="搜索岗位">
+    <select id="dlStage" aria-label="阶段筛选"><option value="">全部阶段</option>${options}</select>
+    <select aria-label="清单筛选" id="dlFilter"><option value="">全部岗位</option><option value="yes">已加入清单</option><option value="no">未加入清单</option></select>
+    <select aria-label="排序" id="dlSort"><option value="">原始顺序</option><option value="match">本地匹配优先</option></select>
+    <small>匹配度为简历覆盖岗位关键词的比例 · ${db.cv?.trim()?'仅本地计算':'请先录入简历'}</small></div>
+    <div class="strip"><label><input type="checkbox" id="dlAll">全选</label><small id="dlCount"></small>
+    <select aria-label="目标阶段" id="dlTarget">${options}</select><button id="dlUpdate">批量更新</button>
+    <button id="dlCsv" title="优先导出已选，否则导出筛选结果">导出 CSV</button><button id="dlAi" class="end">批量 AI 推荐</button><small>发送简历及已选岗位（未选则按筛选结果）至模型</small>
+    <small role="status"></small></div>
+    <div class="review"></div>
+    <div class="results"></div>`;
+  const q=s=>dialog.querySelector(s), results=q('.results');
+  let board=false, rows=[];
+  const picked=new Set(), all=q('#dlAll'), message=q('[role=status]');
+  function sync(){
+   all.checked=!!rows.length&&picked.size===rows.length;
+   all.indeterminate=!!picked.size&&!all.checked;
+   all.disabled=!rows.length;
+   q('#dlCount').textContent=`已选 ${picked.size} / ${rows.length} 个岗位`;
+   q('#dlUpdate').disabled=!picked.size;
+  }
+  function commit(text){save();render();draw();message.textContent=text;note(text)}
+  function words(text){
+   const parts=String(text||'').toLowerCase().match(/[a-z][a-z0-9+#]*|[\p{Script=Han}]{2,}/gu)||[];
+   return new Set(parts.flatMap(w=>/^[a-z]/.test(w)?[w]:Array.from({length:w.length-1},(_,k)=>w.slice(k,k+2))));
+  }
+  const cv=words(db.cv);
+  const inventory=db.jobs.map((j,i)=>{
+   const terms=words(j.title+' '+(j.jd||'')), hits=[...terms].filter(w=>cv.has(w));
+   return {j,i,hits,score:terms.size&&cv.size?Math.round(100*hits.length/terms.size):null};
+  });
+  function row({j,i,hits,score}){
+   return `<div data-job="${i}"><input type="checkbox" aria-label="选择 ${esc(j.title)}" ${picked.has(j)?'checked':''}><div class="info"><b>${esc(j.title)}</b>${j.deskListed?' <small>★ 已加入清单</small>':''}
+     <small title="${esc(j.jd)}">${esc(new URL(j.url).hostname)} · ${esc(j.jd?.slice(0,140)||'暂无岗位描述')}</small></div>
+     <small title="${esc(hits.slice(0,25).join(' · '))}">${score==null?'暂无匹配':`本地匹配 ${score}%`}</small>
+     ${j.due?`<small>跟进 ${esc(j.due.replace('T',' '))}</small>`:''}
+     ${board?'':`<span class="status" style="--tone:${tones[stages.indexOf(stage(j))]}">${stage(j)}</span>`}
+     <button>进入网申 ↗</button></div>`;
+  }
+  function draw(){
+   const term=q('[type=search]').value.trim().toLowerCase(), filter=q('#dlStage').value;
+   const listed=q('#dlFilter').value;
+   rows=inventory.filter(({j})=>(!listed||!!j.deskListed===(listed==='yes'))&&(!filter||stage(j)===filter)&&
+    [j.title,j.url,j.jd,j.memo,stage(j)].join(' ').toLowerCase().includes(term));
+   if(q('#dlSort').value)rows.sort((a,b)=>(b.score??-1)-(a.score??-1));
+   sync();
+   q('#dlList').classList.toggle('blue',!board);
+   q('#dlBoard').classList.toggle('blue',board);
+   results.classList.toggle('board',board);
+   results.innerHTML=board?stages.map((s,n)=>{
+    const group=rows.filter(r=>stage(r.j)===s);
+    return `<div class="lane" style="--tone:${tones[n]}"><b>${s}</b>　<small>${group.length}</small>${group.map(row).join('')}</div>`;
+   }).join(''):rows.map(row).join('')||'<p>暂无岗位，请添加岗位或调整筛选条件。</p>';
+  }
+  q('#dlClose').onclick=()=>dialog.close();
+  q('#dlList').onclick=()=>{board=false;draw()};
+  q('#dlBoard').onclick=()=>{board=true;draw()};
+  q('#dlSort').onchange=draw;
+  q('#dlFilter').onchange=q('#dlStage').onchange=q('[type=search]').oninput=()=>{picked.clear();draw()};
+  results.onchange=e=>{
+   const j=db.jobs[e.target.closest('[data-job]').dataset.job];
+   if(e.target.checked)picked.add(j);else picked.delete(j);
+   sync();
+  };
+  all.onchange=()=>{picked.clear();if(all.checked)rows.forEach(({j})=>picked.add(j));draw()};
+  q('#dlUpdate').onclick=()=>{
+   const target=q('#dlTarget').value, count=picked.size;
+   picked.forEach(j=>j.stage=target);picked.clear();commit(`${count} 个岗位已更新为${target}`);
+  };
+  const scope=()=>rows.filter(({j})=>!picked.size||picked.has(j));
+  q('#dlCsv').onclick=()=>{
+   const data=scope().map(({j,score})=>[j.title,j.url,stage(j),j.due,j.memo,j.jd,score]);
+   if(!data.length){message.textContent='没有可导出的岗位';return}
+   data.unshift(['岗位','链接','阶段','跟进时间','跟进记录','岗位描述','本地匹配度 (%)']);
+   function cell(value){
+    const s=String(value??'');
+    return '"'+(/^\s*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';
+   }
+   const csv=data.map(line=>line.map(cell).join(',')).join('\r\n');
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+   link.download='投递清单.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+  };
+  const panel=q('.review'), recommend=q('#dlAi');
+  recommend.onclick=async()=>{
+   const batch=scope().filter(({j})=>!j.deskListed);
+   if(!batch.length){message.textContent='没有未加入清单的岗位';return}
+   if(!db.cv?.trim()){message.textContent='请先录入简历';return}
+   if(batch.length>20){message.textContent='每次最多 20 个岗位，请勾选或筛选';return}
+   const jobs=batch.map(({i,j})=>({id:i,title:j.title,jd:(j.jd||'').slice(0,1500)}));
+   const allowed=new Map(batch.map(({i,j})=>[i,j]));
+   recommend.disabled=true;panel.replaceChildren();message.textContent='正在比较岗位…';
+   try{
+    const reply=await ai('按简历匹配度降序推荐合适岗位，说明依据和差距。只返回 JSON 数组 [{"id":原始数字编号,"reason":"简短理由"}]，不合适返回 []。岗位：'+JSON.stringify(jobs));
+    if(!dialog.open||!panel.isConnected)return;
+    const items=JSON.parse(reply.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
+    if(!Array.isArray(items))throw Error('模型未返回推荐数组');
+    const proposals=[];
+    for(const item of items){
+     const j=allowed.get(item?.id);
+     if(!j||typeof item.reason!=='string'||!item.reason.trim())continue;
+     proposals.push({j,reason:item.reason});allowed.delete(item.id);
+    }
+    message.textContent=proposals.length?'请核对后勾选':'暂无有效推荐';
+    if(!proposals.length)return;
+    panel.innerHTML=`<b>待审批 · ${proposals.length}</b>　<button class="blue">审批加入清单</button> <button>放弃</button>`+
+     proposals.map(({j,reason},k)=>`<label><input type="checkbox" value="${k}">${esc(j.title)} · ${esc(reason)}</label>`).join('');
+    const [approve,discard]=panel.querySelectorAll('button');
+    discard.onclick=()=>{panel.replaceChildren();message.textContent='已放弃推荐'};
+    approve.onclick=()=>{
+     const checked=[...panel.querySelectorAll(':checked')].map(el=>proposals[el.value].j).filter(j=>db.jobs.includes(j));
+     if(!checked.length){message.textContent='请勾选要加入的岗位';return}
+     checked.forEach(j=>j.deskListed=true);
+     panel.replaceChildren();picked.clear();commit(`已加入清单 ${checked.length} 个岗位`);
+    };
+   }catch(e){message.textContent='推荐失败：'+e.message}
+   finally{recommend.disabled=false}
+  };
+  results.onclick=e=>{
+   if(!e.target.matches('button'))return;
+   idx=Number(e.target.closest('[data-job]').dataset.job);dialog.close();go(1);
+  };
+  draw();dialog.showModal();
+ };
+})();
+</script>

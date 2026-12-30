@@ -1,0 +1,144 @@
+<style>
+#materials .mat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:0 16px}
+#materials .mat-grid label{margin:6px 0}
+#materials pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.9;background:#fafafa;color:#222;padding:clamp(14px,4vw,44px);border-radius:8px}
+#materials select{min-width:0;flex:1 1 180px}
+#materials button:disabled{opacity:.5;cursor:wait}
+</style>
+<script>
+(() => {
+  function renderMaterials(){
+    if(page!==3)return;
+    const shelf=db.materials??={items:[{name:'我的简历',text:db.cv||''}],current:0};
+    const {items,current}=shelf, item=items[current];
+    db.cv=item.text;
+    const intent=db.intent??={};
+    const fields={role:'目标岗位',city:'期望城市',industry:'目标行业',salary:'薪资范围',type:'工作类型',start:'到岗时间'};
+    main.innerHTML=`<div id="materials">
+      <div class="bar"><b>当前简历</b>
+        <select aria-label="当前简历">${items.map((x,i)=>`<option value="${i}" ${i===current?'selected':''}>${i+1} · ${esc(x.name||'未命名')}</option>`).join('')}</select>
+        <button id="mat-new" class="blue">新建简历</button>
+      </div>
+      <article>
+        <small>自动保存在此浏览器，未加密。其他页面调用 AI 时会附带当前简历。</small>
+        <label>导入为新简历 · TXT / PDF / DOCX，最多 5 MB，仅本机提取文字
+          <input type="file" accept=".txt,.pdf,.docx">
+        </label>
+        <label>简历名称<input id="mat-name" maxlength="100" value="${esc(item.name)}"></label>
+        <div class="row"><b>简历正文</b><small id="mat-count"></small>
+          <button class="end" id="mat-view">预览</button><button id="mat-remove">删除</button>
+        </div>
+        <textarea id="cv" rows="12" aria-label="简历正文" placeholder="粘贴教育、工作和项目经历…"></textarea>
+        <pre hidden></pre>
+        <div class="row">
+          <button id="mat-copy" class="blue">另存定制版</button>
+          <button id="mat-ai">本机 AI 定制</button><button id="mat-remote">外接 API 定制</button>
+          <button id="mat-export">导出 TXT</button>
+          <small>另存后编辑副本，原版不变</small>
+        </div>
+      </article>
+      <article>
+        <h3>求职意向</h3>
+        <div class="mat-grid">${Object.entries(fields).map(([key,label])=>
+          `<label>${label}<input data-intent="${key}" value="${esc(intent[key])}"></label>`).join('')}</div>
+      </article>
+    </div>`;
+    const root=main.querySelector('#materials'), get=s=>root.querySelector(s);
+    const cv=get('#cv'), selector=get('select'), preview=get('pre');
+    function persist(){
+      try{save();return true}
+      catch{note('本地保存失败，请导出备份并检查浏览器存储空间');return false}
+    }
+    function select(index){
+      shelf.current=index;
+      db.cv=items[index].text;
+      persist();
+      renderMaterials();
+    }
+    function create(entry){select(items.push(entry)-1)}
+    get('input[type=file]').onchange=async e=>{
+      const input=e.target, file=input.files[0];
+      if(!file)return;
+      input.value='';
+      if(!/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(location.origin))return note('请通过本机 ApplyDesk 服务打开后导入');
+      if(file.size>5*1024**2)return note('文件不能超过 5 MB');
+      if(!/\.(txt|pdf|docx)$/i.test(file.name))return note('请选择 TXT、PDF 或 DOCX');
+      input.disabled=true;
+      try{
+        const data=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(',')[1]);
+          reader.onerror=()=>reject(Error('无法读取文件'));
+          reader.readAsDataURL(file);
+        });
+        const {text}=await api({action:'material',name:file.name,data});
+        if(!root.isConnected||page!==3)return;
+        if(!text?.trim())throw Error('未找到可导入的文字');
+        create({name:file.name.replace(/\.[^.]+$/,'')||'导入简历',text});
+      }catch(err){if(root.isConnected)note(err.message)}
+      finally{input.disabled=false}
+    };
+    selector.onchange=()=>select(selector.selectedIndex);
+    root.querySelectorAll('[data-intent]').forEach(el=>el.oninput=()=>{
+      intent[el.dataset.intent]=el.value;
+      persist();
+    });
+    function variant(text){
+      create({name:(intent.role?.trim()||item.name||'简历')+' · 定制版',text});
+      main.scrollTop=0;
+    }
+    get('#mat-copy').onclick=()=>variant(cv.value);
+    get('#mat-remote').onclick=get('#mat-ai').onclick=async e=>{
+      if(e.target.id==='mat-remote'){
+        if(!db.base.startsWith('https://'))return note('请设置 HTTPS 模型地址');
+        if(!confirm('向 '+new URL(db.base).origin+' 发送当前简历及求职意向，生成定制版？'))return;
+      }else
+      if(!/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(location.origin)||
+         !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(db.base))
+        return note('只支持本机服务和本机模型，请配置 http://127.0.0.1:端口/v1');
+      if(!cv.value.trim()||!intent.role?.trim())return note('请填写简历正文与目标岗位');
+      const button=e.target;
+      button.disabled=true;
+      try{
+        const text=await ai('按以下求职意向定制简历，只返回正文，不添加未经证实的经历：'+JSON.stringify(intent));
+        if(!root.isConnected||page!==3)return;
+        if(!text?.trim())throw Error('模型未返回正文');
+        variant(text);
+      }catch(err){if(root.isConnected)note(err.message)}
+      finally{button.disabled=false}
+    };
+    get('#mat-export').onclick=()=>{
+      if(!cv.value.trim())return note('请先填写简历正文');
+      const link=document.createElement('a');
+      link.download=(item.name.trim()||'简历').replace(/[\\/:*?"<>|]/g,'_')+'.txt';
+      link.href=URL.createObjectURL(new Blob(['\ufeff',cv.value],{type:'text/plain;charset=utf-8'}));
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+    get('#mat-new').onclick=()=>create({name:'新简历',text:''});
+    get('#mat-name').oninput=e=>{
+      item.name=e.target.value;
+      selector.options[current].textContent=`${current+1} · ${item.name||'未命名'}`;
+      persist();
+    };
+    get('#mat-remove').onclick=()=>{
+      if(!confirm(`确定删除「${item.name||'未命名'}」？此操作无法撤销。`))return;
+      items.splice(current,1);
+      if(!items.length)items.push({name:'我的简历',text:''});
+      select(Math.min(current,items.length-1));
+    };
+    cv.value=item.text;
+    const count=()=>get('#mat-count').textContent=cv.value.length+' 字';
+    count();
+    cv.oninput=()=>{db.cv=item.text=cv.value;count();persist()};
+    get('#mat-view').onclick=e=>{
+      preview.textContent=cv.value||'尚无正文';
+      cv.hidden=!cv.hidden;
+      cv.style.display=cv.hidden?'none':'';
+      preview.hidden=!cv.hidden;
+      e.target.textContent=cv.hidden?'编辑':'预览';
+    };
+  }
+  window.renderMaterials=renderMaterials;
+})();
+</script>

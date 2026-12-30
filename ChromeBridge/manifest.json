@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"投简 · 导出当前 BOSS 职位","version":"1.0.0","permissions":["activeTab","scripting"],"action":{"default_title":"导出当前 BOSS 职位"},"background":{"service_worker":"worker.js"}}

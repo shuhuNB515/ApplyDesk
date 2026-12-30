@@ -1,0 +1,69 @@
+<dialog id="adSchedule" aria-label="本机调度">
+  <div class="row"><b>本机调度</b><button class="end" data-refresh>刷新</button><button data-close>关闭</button></div>
+  <p class="muted">服务运行时，关闭网页仍执行。错过多次只补跑一次。按本机时间，工作日为周一至周五，每周按首次日期。</p>
+  <form>
+    <div class="row">
+      <select name="kind" aria-label="任务"><option value="brief">求职早报</option><option value="follow">跟进提醒</option></select>
+      <select name="repeat" aria-label="频率"><option value="once">一次</option><option value="daily">每天</option><option value="weekdays">工作日</option><option value="weekly">每周</option></select>
+    </div>
+    <label>首次执行<input name="at" type="datetime-local" required></label>
+    <label><input name="notify" type="checkbox" style="display:inline;width:auto"> macOS 本机通知（跟进仅在有到期岗位时通知）</label>
+    <button class="blue">创建任务</button>
+  </form>
+  <p role="alert"></p>
+  <p class="muted">仅手动同步在途岗位的名称、阶段和跟进时间。离线生成，不外发。岗位变更后请重新同步。</p>
+  <div class="row"><button data-sync>同步岗位摘要</button><small data-count></small></div>
+  <h3 style="margin-top:18px">任务</h3><div data-tasks></div>
+  <h3>运行历史 · 最近 100 次</h3><div data-history></div>
+</dialog>
+<script>
+(() => {
+  const dlg=document.getElementById('adSchedule'), q=s=>dlg.querySelector(s), form=q('form');
+  const stamp=s=>s.replace('T',' '), names={brief:'求职早报',follow:'跟进提醒',once:'一次',daily:'每天',weekdays:'工作日',weekly:'每周',active:'运行中',paused:'已暂停',done:'已完成'};
+  function add(parent,tag,text,cls='') {
+    const el=document.createElement(tag);
+    el.textContent=text; el.className=cls; parent.append(el); return el;
+  }
+  function renderState(s) {
+    q('[data-count]').textContent=s.synced?`${s.count} 个 · ${stamp(s.synced)}`:'尚未同步';
+    const tasks=q('[data-tasks]'), history=q('[data-history]');
+    tasks.textContent=s.tasks.length?'':'暂无任务'; history.textContent=s.history.length?'':'暂无记录';
+    for(const t of s.tasks){
+      const row=add(tasks,'p','','row');
+      add(row,'span',`${names[t.kind]} · ${names[t.repeat]} · ${names[t.status]}${t.notify?' · 通知':''}`);
+      if(t.next) add(row,'small',stamp(t.next));
+      const control=(label,op)=>add(row,'button',label).onclick=()=>send(op,{id:t.id});
+      if(t.status==='active') control('暂停','pause');
+      if(t.status==='paused') control('恢复','resume');
+      control('删除','delete');
+    }
+    for(const h of s.history){
+      add(history,'small',`执行 ${stamp(h.ran)} · 计划 ${stamp(h.scheduled)}`);
+      add(history,'div',h.text,'bubble').style.overflowWrap='anywhere';
+    }
+  }
+  async function send(op='list',data={}) {
+    const alert=q('[role=alert]'); alert.textContent='';
+    const controls=dlg.querySelectorAll('button:not([data-close])');
+    controls.forEach(b=>b.disabled=true);
+    try {renderState(await api({action:'schedule',op,...data}));}
+    catch(e){alert.textContent=e.message;}
+    finally{controls.forEach(b=>b.disabled=false);}
+  }
+  q('[data-close]').onclick=()=>dlg.close();
+  q('[data-refresh]').onclick=()=>send();
+  q('[data-sync]').onclick=()=>send('sync',{jobs:db.jobs
+    .filter(j=>['待投递','已投递','面试中'].includes(j.stage))
+    .map(({title,stage,due})=>({title:(title||'未命名').slice(0,80),stage,due:due||''}))});
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const {kind,repeat,at,notify}=form.elements;
+    send('create',{kind:kind.value,repeat:repeat.value,at:at.value,notify:notify.checked});
+  };
+  window.showSchedule=()=>{
+    const next=new Date(Date.now()+60000);
+    form.elements.at.value=new Date(next-next.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    dlg.showModal(); return send();
+  };
+})();
+</script>
