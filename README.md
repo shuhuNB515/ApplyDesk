@@ -2,7 +2,7 @@
 
 本地优先的 macOS 求职工作台，提供岗位清单、简历管理、求职看板、跟进日程、批量定制简历与浏览器辅助填表。独立项目，不隶属于任何招聘平台。
 
-**[直接下载 macOS 安装包（Apple Silicon）](https://github.com/shuhuNB515/ApplyDesk/releases/download/v0.5.1/ApplyDesk-0.5.1-arm64.dmg)** · [所有版本](https://github.com/shuhuNB515/ApplyDesk/releases)
+**[直接下载 macOS 安装包（Apple Silicon）](https://github.com/shuhuNB515/ApplyDesk/releases/download/v0.6.0/ApplyDesk-0.6.0-arm64.dmg)** · [所有版本](https://github.com/shuhuNB515/ApplyDesk/releases)
 
 ## 源码导航
 
