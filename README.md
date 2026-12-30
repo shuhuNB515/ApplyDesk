@@ -2,7 +2,7 @@
 
 本地优先的 macOS 求职工作台，提供岗位清单、简历管理、求职看板、跟进日程、批量定制简历与浏览器辅助填表。独立项目，不隶属于任何招聘平台。
 
-**[直接下载 macOS 安装包（Apple Silicon）](https://github.com/shuhuNB515/ApplyDesk/releases/latest/download/ApplyDesk-0.5.1-arm64.dmg)** · [所有版本](https://github.com/shuhuNB515/ApplyDesk/releases)
+**[直接下载 macOS 安装包（Apple Silicon）](https://github.com/shuhuNB515/ApplyDesk/releases/download/v0.5.1/ApplyDesk-0.5.1-arm64.dmg)** · [所有版本](https://github.com/shuhuNB515/ApplyDesk/releases)
 
 ## 源码导航
 
@@ -17,6 +17,10 @@
 - 本机 AI：安装 `brew install llama.cpp`，将自行取得的 `Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf` 放入 `~/Library/Application Support/ApplyDesk/Models/`。模型不在安装包中。也可在模型设置中填写本地 OpenAI 兼容服务地址和模型名。
 - 外接 AI：仅在应用内填写 HTTPS Base URL、模型名及自己的 Key。密钥仅保留在当前窗口内存中，不要写入源码或提交至 Git。外接模型会收到当前简历及相关提示，请先脱敏。
 - PDF 文字提取需要 `brew install poppler`，扫描件需另行 OCR。浏览器辅助需要 Google Chrome。可选扩展位于 `ChromeBridge/`，手动导出当前列表，再从工作台导入 JSON。
+
+## 联网找岗位
+
+「找岗位」中输入关键词，点「联网找岗位」。国内接腾讯招聘，海外接 Stripe、Airbnb 公开职位。只发送查询条件，不上传简历。可翻页、查看官网、加入投递清单。已有收藏离线可用，在线列表不代表已投递。
 
 ## 操作与边界
 

@@ -11,6 +11,6 @@ with tempfile.TemporaryDirectory() as temp:
  for n in [16,32,128,256,512]:
   for k in [1,2]:im.resize((n*k,n*k),Image.Resampling.LANCZOS).save(icons/(f'icon_{n}x{n}'+('@2x' if k==2 else '')+'.png'))
  subprocess.run(['iconutil','-c','icns',icons,'-o',r/'App.icns'],check=True)
- (p/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='投简',CFBundleIdentifier='io.github.applydesk.desktop',CFBundleExecutable='ApplyDesk',CFBundleIconFile='App',CFBundlePackageType='APPL',CFBundleShortVersionString='0.5.1',CFBundleVersion='6',NSHighResolutionCapable=True,NSAppTransportSecurity={'NSAllowsLocalNetworking':True})))
+ (p/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='投简',CFBundleIdentifier='io.github.applydesk.desktop',CFBundleExecutable='ApplyDesk',CFBundleIconFile='App',CFBundlePackageType='APPL',CFBundleShortVersionString='0.6.0',CFBundleVersion='7',NSHighResolutionCapable=True,NSAppTransportSecurity={'NSAllowsLocalNetworking':True})))
  subprocess.run(['codesign','-s','-',a],check=True)
  dest=P('out/ApplyDesk.app');dest.parent.mkdir(exist_ok=True);assert not dest.exists();subprocess.run(['ditto',a,dest],check=True)
