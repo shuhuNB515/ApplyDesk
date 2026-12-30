@@ -23,7 +23,7 @@ def _public(url):
         answers = socket.getaddrinfo(host, u.port or 443, type=socket.SOCK_STREAM)
         ips = [ipaddress.ip_address(a[4][0]) for a in answers]
         # Local TUN DNS can synthesize benchmark addresses; keep TLS and exact hosts.
-        if (host in {'www.zhipin.com','static.zhipin.com','img.bosszhipin.com','img2.bosszhipin.com'}
+        if (host in {'careers.tencent.com','stripe.com','careers.airbnb.com','www.zhipin.com','static.zhipin.com','img.bosszhipin.com','img2.bosszhipin.com'}
                 and u.port in (None,443) and ips and all(ip in ipaddress.ip_network('198.18.0.0/15') for ip in ips)):
             return True
         return bool(ips) and all(ip.is_global and not ip.is_multicast and

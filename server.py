@@ -133,7 +133,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(502, {"error": "模型请求失败，请检查本地 llama.cpp 和 GGUF 文件，或外接模型设置"})
             return self.reply(200, result)
         try:
-            if d.get("action") == "schedule":
+            if d.get("action")=="jobs":
+                import jobs
+                try:result=jobs.search(d)
+                except Exception:return self.reply(502,{'error':'暂时无法访问招聘官网，请切换来源或稍后再试。已收藏岗位仍可离线使用。'})
+                self.reply(200,result)
+            elif d.get("action") == "schedule":
                 import schedule
                 self.reply(200, schedule.run(d))
             elif d.get("action") == "material":
