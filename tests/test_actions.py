@@ -27,7 +27,7 @@ globalThis.fetch=()=>{throw Error('禁止联网')};
 
 class Actions(unittest.TestCase):
     def check(self, case):
-        path = Path(__file__).with_name('actions.html')
+        path = Path(__file__).resolve().parents[1].joinpath('actions.html')
         self.assertTrue(path.exists(), 'missing actions.html')
         script = re.search(r'<script>(.*?)</script>', path.read_text(), re.S)[1]
         result = subprocess.run(['node', '-'], input=HOST + script +

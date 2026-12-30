@@ -2,6 +2,14 @@
 
 本地优先的 macOS 求职工作台，提供岗位清单、简历管理、求职看板、跟进日程、批量定制简历与浏览器辅助填表。独立项目，不隶属于任何招聘平台。
 
+**[直接下载 macOS 安装包（Apple Silicon）](https://github.com/shuhuNB515/ApplyDesk/releases/latest/download/ApplyDesk-0.5.1-arm64.dmg)** · [所有版本](https://github.com/shuhuNB515/ApplyDesk/releases)
+
+## 源码导航
+
+- [macOS 客户端](ApplyDesk.swift) · [工作台界面](index.html) · [本地服务](server.py)
+- [网申填表](forms.py) · [投递确认](submit.py) · [BOSS 沟通](boss_browser.py) · [Chrome 扩展](ChromeBridge/)
+- [自动化测试](tests/) · [打包脚本](build_mac.py)
+
 ## 安装
 
 从 [Releases](https://github.com/shuhuNB515/ApplyDesk/releases) 下载 Apple Silicon 版 DMG，将 ApplyDesk 拖到「应用程序」。该版本使用本地签名，未经 Apple 公证；如系统拒绝打开，可选择从源码构建。应用内置 Python 服务，监听 `127.0.0.1:18563`。无需模型即可手动管理岗位和材料。

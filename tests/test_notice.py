@@ -12,7 +12,7 @@ class Notice(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self):
-        module = Path(__file__).with_name('notice.html')
+        module = Path(__file__).resolve().parents[1].joinpath('notice.html')
         self.assertTrue(module.exists(), '缺少通知助手')
         p = self.p = self.browser.new_page(offline=True)
         self.addCleanup(p.close)

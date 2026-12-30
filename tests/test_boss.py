@@ -13,7 +13,7 @@ class Boss(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self):
-        path = Path(__file__).with_name('boss.html')
+        path = Path(__file__).resolve().parents[1].joinpath('boss.html')
         self.assertTrue(path.exists(), 'missing BOSS fragment')
         p = self.p = self.browser.new_page(offline=True)
         self.addCleanup(p.close)
